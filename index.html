@@ -82,18 +82,10 @@ input[type="checkbox"]:disabled { cursor: not-allowed; opacity: 0.7; }
 .stats-filter { display: flex; gap: 15px; margin-bottom: 10px; flex-wrap: wrap; align-items: center; }
 .stats-filter select, .stats-filter input { padding: 4px 8px; border-radius: 4px; border: 1px solid #ccc; }
 
-/* Sticky first column for tab2 */
-#tab2 table th.sticky-col,
-#tab2 table td.sticky-col {
-    position: sticky;
-    left: 0;
-    z-index: 5;
-    background: #f0f0f0;
-}
+#tab2 table th.sticky-col, #tab2 table td.sticky-col { position: sticky; left: 0; z-index: 5; background: #f0f0f0; }
 #tab2 table th.sticky-col { z-index: 25; }
 #tab2 table td.sticky-col { background: #fafafa; font-weight: bold; text-align: left; padding-left: 8px; }
 
-/* Common tasks editor */
 .common-tasks-table th, .common-tasks-table td { padding: 6px 8px; font-size: 13px; text-align: left; }
 .common-tasks-table textarea { width: 100%; min-height: 40px; font-size: 13px; padding: 4px 6px; }
 .common-tasks-table input[type="text"] { width: 100%; padding: 4px 6px; font-size: 13px; }
@@ -327,7 +319,8 @@ userId: currentUserId || 'anonymous'
 };
 if (!appData.controlTasks.logs) appData.controlTasks.logs = [];
 appData.controlTasks.logs.push(logEntry);
-// Сохранение вызывается отдельно после добавления лога!
+// ТОЧЕЧНОЕ СОХРАНЕНИЕ ЛОГА
+supabaseClient.rpc('append_log', { log_entry: logEntry }).then();
 }
 
 // ====================================================================
@@ -641,7 +634,8 @@ addLog('daily_' + dow + '_' + task.id, departmentId, 'done', 'Ежедневны
 appData.checkboxStates[this.id] = { state: false, date: null };
 addLog('daily_' + dow + '_' + task.id, departmentId, 'uncheck', 'Ежедневный Самоконтроль', '');
 }
-saveAppData();
+// ТОЧЕЧНОЕ СОХРАНЕНИЕ ГАЛОЧКИ
+supabaseClient.rpc('update_checkbox', { cb_key: this.id, cb_val: appData.checkboxStates[this.id] }).then();
 updateCellStyle(this);
 });
 td.appendChild(cb);
@@ -791,7 +785,8 @@ addLog('daily_' + todayDay + '_' + task.id, departmentId, 'done', 'Ежедне�
 appData.checkboxStates[this.id] = { state: false, date: null };
 addLog('daily_' + todayDay + '_' + task.id, departmentId, 'uncheck', 'Ежедневный Самоконтроль', '');
 }
-saveAppData();
+// ТОЧЕЧНОЕ СОХРАНЕНИЕ ГАЛОЧКИ
+supabaseClient.rpc('update_checkbox', { cb_key: this.id, cb_val: appData.checkboxStates[this.id] }).then();
 updateCellStyle(this);
 });
 td.appendChild(cb);
@@ -985,9 +980,10 @@ data2.taskStatus[key2].done = false;
 data2.taskStatus[key2].comment = '';
 data2.taskStatus[key2].doneDate = null;
 data2.taskStatus[key2].pendingComment = false;
+// ТОЧЕЧНОЕ СОХРАНЕНИЕ СТАТУСА
+supabaseClient.rpc('update_task_status', { task_key: key2, status_data: data2.taskStatus[key2] }).then();
 }
 addLog(task.id, dept.id, 'uncheck', 'Контроль задач', '');
-saveAppData();
 buildTab2();
 }
 });
@@ -1013,8 +1009,9 @@ data2.taskStatus[key2].done = false;
 data2.taskStatus[key2].comment = '';
 data2.taskStatus[key2].doneDate = null;
 }
+// ТОЧЕЧНОЕ СОХРАНЕНИЕ СТАТУСА
+supabaseClient.rpc('update_task_status', { task_key: key2, status_data: data2.taskStatus[key2] }).then();
 addLog(task.id, dept.id, 'block', 'Контроль задач', '');
-saveAppData();
 addChange(`Блокировка для задачи "${task.title}" (${dept.label}) изменена.`);
 buildTab2();
 });
@@ -1069,8 +1066,9 @@ if (!newComment) { alert('Комментарий не может быть пус
 const key = taskId + '_' + depId;
 if (appData.controlTasks.taskStatus[key]) {
 appData.controlTasks.taskStatus[key].comment = newComment;
+// ТОЧЕЧНОЕ СОХРАНЕНИЕ СТАТУСА
+supabaseClient.rpc('update_task_status', { task_key: key, status_data: appData.controlTasks.taskStatus[key] }).then();
 addLog(taskId, depId, 'edit_comment', 'Контроль задач', newComment);
-saveAppData();
 closeModal();
 alert('Комментарий обновлён.');
 buildTab2();
@@ -1085,8 +1083,9 @@ if (!appData.controlTasks.taskStatus[key]) appData.controlTasks.taskStatus[key] 
 appData.controlTasks.taskStatus[key].done = true;
 appData.controlTasks.taskStatus[key].comment = comment;
 appData.controlTasks.taskStatus[key].doneDate = new Date().toISOString();
+// ТОЧЕЧНОЕ СОХРАНЕНИЕ СТАТУСА
+supabaseClient.rpc('update_task_status', { task_key: key, status_data: appData.controlTasks.taskStatus[key] }).then();
 addLog(taskId, depId, 'done', 'Контроль задач', comment);
-saveAppData();
 closeModal();
 alert('Задача отмечена как выполненная.');
 buildTab2();
@@ -1097,8 +1096,9 @@ const key = taskId + '_' + depId;
 if (appData.controlTasks.taskStatus[key]) {
 appData.controlTasks.taskStatus[key].done = false;
 appData.controlTasks.taskStatus[key].pendingComment = false;
+// ТОЧЕЧНОЕ СОХРАНЕНИЕ СТАТУСА
+supabaseClient.rpc('update_task_status', { task_key: key, status_data: appData.controlTasks.taskStatus[key] }).then();
 }
-saveAppData();
 closeModal();
 buildTab2();
 }
@@ -1701,12 +1701,12 @@ document.getElementById('modal').classList.remove('visible');
 document.addEventListener('DOMContentLoaded', () => {
 signInAnonymously();
 const check = setInterval(() => {
-if (appData) { clearInterval(check); init(); }
+if (appData) { 
+    clearInterval(check); 
+    init(); 
+}
 }, 300);
-setTimeout(() => {
-clearInterval(check);
-if (!appData) { appData = createInitialData(); init(); }
-}, 5000);
+// Безопасный запуск: больше никаких пустых таймеров через 5 секунд!
 });
 </script>
 </body>
