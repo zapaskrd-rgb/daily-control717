@@ -306,7 +306,9 @@ else if (tabId === 'tab4') buildTab4();
 async function saveAppData() {
 if (!appData) return;
 try {
-const { error } = await supabaseClient.from('app_data').update({ data: appData }).eq('id', 'main');
+const { error } = await supabaseClient
+.from('app_data')
+.upsert({ id: 'main', data: appData }, { onConflict: 'id' });
 if (error) console.error('Ошибка сохранения:', error);
 } catch (e) { console.error('Ошибка сохранения:', e); }
 }
@@ -325,7 +327,7 @@ userId: currentUserId || 'anonymous'
 };
 if (!appData.controlTasks.logs) appData.controlTasks.logs = [];
 appData.controlTasks.logs.push(logEntry);
-saveAppData();
+// Сохранение вызывается отдельно после добавления лога!
 }
 
 // ====================================================================
@@ -435,7 +437,6 @@ function formatDate(monthIndex, day) {
 return new Date(YEAR, monthIndex, day).toISOString().slice(0, 10);
 }
 
-// Преобразует "2026-09-15" в "15.09.2026"
 function formatDateRu(isoDate) {
 if (!isoDate) return '—';
 const parts = isoDate.split('-');
@@ -985,8 +986,8 @@ data2.taskStatus[key2].comment = '';
 data2.taskStatus[key2].doneDate = null;
 data2.taskStatus[key2].pendingComment = false;
 }
-saveAppData();
 addLog(task.id, dept.id, 'uncheck', 'Контроль задач', '');
+saveAppData();
 buildTab2();
 }
 });
@@ -1068,8 +1069,8 @@ if (!newComment) { alert('Комментарий не может быть пус
 const key = taskId + '_' + depId;
 if (appData.controlTasks.taskStatus[key]) {
 appData.controlTasks.taskStatus[key].comment = newComment;
-saveAppData();
 addLog(taskId, depId, 'edit_comment', 'Контроль задач', newComment);
+saveAppData();
 closeModal();
 alert('Комментарий обновлён.');
 buildTab2();
@@ -1084,8 +1085,8 @@ if (!appData.controlTasks.taskStatus[key]) appData.controlTasks.taskStatus[key] 
 appData.controlTasks.taskStatus[key].done = true;
 appData.controlTasks.taskStatus[key].comment = comment;
 appData.controlTasks.taskStatus[key].doneDate = new Date().toISOString();
-saveAppData();
 addLog(taskId, depId, 'done', 'Контроль задач', comment);
+saveAppData();
 closeModal();
 alert('Задача отмечена как выполненная.');
 buildTab2();
