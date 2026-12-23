@@ -7,7 +7,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <title>Ежедневный Самоконтроль</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./supabase.js"></script>
 <style>
 * { box-sizing: border-box; }
 body { font-family: Arial, sans-serif; margin: 20px; background: #f5f5f5; }
@@ -56,10 +56,17 @@ th { background: #f0f0f0; position: sticky; top: 0; z-index: 10; }
 .day-3 { background-color: #fff3e0; }
 .day-4 { background-color: #fce4ec; }
 .day-5 { background-color: #f3e5f5; }
+/* Чередование оттенков строк задач внутри дня для быстрой адаптации */
+.task-row-v1 td { background-image: linear-gradient(rgba(0,0,0,0.05), rgba(0,0,0,0.05)); }
+.task-row-v2 td { background-image: linear-gradient(rgba(0,0,0,0.11), rgba(0,0,0,0.11)); }
+.task-row-v1 td.done-on-time, .task-row-v2 td.done-on-time,
+.task-row-v1 td.done-late, .task-row-v2 td.done-late,
+.task-row-v1 td.missed, .task-row-v2 td.missed,
+.task-row-v1 td.empty-cell, .task-row-v2 td.empty-cell { background-image: none; }
 .checkbox-cell { text-align: center; transition: background-color 0.2s; }
 .checkbox-cell.done-on-time { background-color: #a3d9a5 !important; }
-.checkbox-cell.done-late { background-color: #ffec8b !important; }
-.checkbox-cell.missed { background-color: #f9f9f9 !important; }
+.checkbox-cell.done-late { background-color: #f0a04b !important; }
+.checkbox-cell.missed { background-color: #fde3c8 !important; }
 input[type="checkbox"] { cursor: pointer; width: 14px; height: 14px; accent-color: darkgreen; margin: 0; }
 input[type="checkbox"]:disabled { cursor: not-allowed; opacity: 0.7; }
 .cross-mark { color: red; font-size: 16px; font-weight: bold; }
@@ -100,11 +107,18 @@ input[type="checkbox"]:disabled { cursor: not-allowed; opacity: 0.7; }
 <div class="filter-panel" id="filterPanel">
 <div class="filter-group" id="monthFilterGroup">
 <label>Месяцы:</label>
-<label><input type="checkbox" class="month-filter" value="0" checked> Август</label>
-<label><input type="checkbox" class="month-filter" value="1" checked> Сентябрь</label>
-<label><input type="checkbox" class="month-filter" value="2" checked> Октябрь</label>
-<label><input type="checkbox" class="month-filter" value="3" checked> Ноябрь</label>
-<label><input type="checkbox" class="month-filter" value="4" checked> Декабрь</label>
+<label><input type="checkbox" class="month-filter" value="0" checked> Январь</label>
+<label><input type="checkbox" class="month-filter" value="1" checked> Февраль</label>
+<label><input type="checkbox" class="month-filter" value="2" checked> Март</label>
+<label><input type="checkbox" class="month-filter" value="3" checked> Апрель</label>
+<label><input type="checkbox" class="month-filter" value="4" checked> Май</label>
+<label><input type="checkbox" class="month-filter" value="5" checked> Июнь</label>
+<label><input type="checkbox" class="month-filter" value="6" checked> Июль</label>
+<label><input type="checkbox" class="month-filter" value="7" checked> Август</label>
+<label><input type="checkbox" class="month-filter" value="8" checked> Сентябрь</label>
+<label><input type="checkbox" class="month-filter" value="9" checked> Октябрь</label>
+<label><input type="checkbox" class="month-filter" value="10" checked> Ноябрь</label>
+<label><input type="checkbox" class="month-filter" value="11" checked> Декабрь</label>
 </div>
 <div class="filter-group" id="dayFilterGroup">
 <label>Дни недели:</label>
@@ -113,6 +127,10 @@ input[type="checkbox"]:disabled { cursor: not-allowed; opacity: 0.7; }
 <label><input type="checkbox" class="day-filter" value="3" checked> СР</label>
 <label><input type="checkbox" class="day-filter" value="4" checked> ЧТ</label>
 <label><input type="checkbox" class="day-filter" value="5" checked> ПТ</label>
+</div>
+<div class="filter-group" id="yearFilterGroup" style="display:none;">
+<label>Год:</label>
+<select id="yearSelect" style="padding:4px 8px;border-radius:4px;border:1px solid #ccc;font-weight:bold;"></select>
 </div>
 <div class="filter-group">
 <button id="todayBtn" class="filter-today">Сегодня</button>
@@ -125,6 +143,8 @@ input[type="checkbox"]:disabled { cursor: not-allowed; opacity: 0.7; }
 <button class="btn-success" onclick="addTask()">➕ Добавить задачу (Контроль)</button>
 <button class="btn-info" onclick="manageDepartments()">🏢 Отделы</button>
 <button class="btn-warning" onclick="manageMonths()">📅 Месяцы</button>
+<button class="btn-info" onclick="clearDailyMarks()">🧹 Отметки года</button>
+<button class="reset-btn" onclick="clearControlTasks()">🗑 Очистить Контроль</button>
 <button class="btn-primary" onclick="saveChanges()">💾 Сохранить изменения</button>
 <button class="reset-btn" onclick="logoutAdmin()">Выйти</button>
 </div>
@@ -188,32 +208,12 @@ const DEFAULT_DEPARTMENTS = [
 { id: '15', label: '15 отдел' }
 ];
 
-const DEFAULT_CONTROL_TASKS = {
-tasks: [
-{ id: 't1', title: 'Согласовать бюджет', description: 'Согласовать бюджет с финансовым отделом до 15 числа', deadline: '2026-09-15', type: 'Контроль задач' },
-{ id: 't2', title: 'Подготовить отчёт', description: 'Подготовить ежемесячный отчёт по продажам', deadline: '2026-09-20', type: 'Контроль задач' },
-{ id: 't3', title: 'Провести встречу', description: 'Провести встречу с командой по проекту', deadline: '2026-09-25', type: 'Контроль задач' }
-],
-taskStatus: {},
-logs: []
-};
-
-function initDefaultControlTasks() {
-const tasks = DEFAULT_CONTROL_TASKS.tasks;
-tasks.forEach(t => {
-DEFAULT_DEPARTMENTS.forEach(dept => {
-const key = t.id + '_' + dept.id;
-DEFAULT_CONTROL_TASKS.taskStatus[key] = { done: false, comment: '', blocked: false, doneDate: null, pendingComment: false };
-});
-});
-}
-initDefaultControlTasks();
+const DEFAULT_CONTROL_TASKS = { tasks: [], taskStatus: {}, logs: [] };
 
 // ====================================================================
 // 2. ЗАГРУЗКА / СОХРАНЕНИЕ ДАННЫХ
 // ====================================================================
-async function loadAppData() {
-try {
+async function loadAppData() {try {
 const { data, error } = await supabaseClient.from('app_data').select('data').eq('id', 'main').single();
 if (error) {
 if (error.code === 'PGRST116') {
@@ -224,6 +224,7 @@ appData = initialData;
 } else {
 appData = migrateAppData(data.data);
 }
+syncYearFromData();
 setupRealtimeSubscription();
 onDataLoaded();
 } catch (e) { console.error('Ошибка:', e); }
@@ -236,7 +237,7 @@ commonTasks: [],
 assignedTasks: {},
 checkboxStates: {},
 controlTasks: JSON.parse(JSON.stringify(DEFAULT_CONTROL_TASKS)),
-monthsVisibility: [true, true, true, true, true]
+monthsVisibility: new Array(12).fill(true)
 };
 }
 
@@ -244,7 +245,19 @@ function migrateAppData(data) {
 if (data.commonTasks && data.departments) {
 if (!data.assignedTasks) data.assignedTasks = {};
 if (!data.checkboxStates) data.checkboxStates = {};
-if (!data.monthsVisibility) data.monthsVisibility = [true, true, true, true, true];
+if (!data.monthsVisibility) data.monthsVisibility = new Array(12).fill(true);
+while (data.monthsVisibility.length < 12) data.monthsVisibility.push(true);
+// Видимость месяцев по годам: старый массив (5 значений) относится к 2026 году
+if (!data.monthsVisibilityByYear) {
+data.monthsVisibilityByYear = {};
+if (Array.isArray(data.monthsVisibility)) {
+const arr2026 = new Array(12).fill(true);
+data.monthsVisibility.forEach((v, i) => { const mi = 7 + i; if (mi < 12) arr2026[mi] = v; });
+data.monthsVisibilityByYear['2026'] = arr2026;
+}
+}
+// Общий для всех отображаемый год (выбирает админ)
+if (!data.currentYear) data.currentYear = 2027;
 if (!data.controlTasks) data.controlTasks = JSON.parse(JSON.stringify(DEFAULT_CONTROL_TASKS));
 if (!data.controlTasks.logs) data.controlTasks.logs = [];
 if (!data.controlTasks.taskStatus) data.controlTasks.taskStatus = {};
@@ -257,7 +270,7 @@ commonTasks: [],
 assignedTasks: {},
 checkboxStates: {},
 controlTasks: data.controlTasks || JSON.parse(JSON.stringify(DEFAULT_CONTROL_TASKS)),
-monthsVisibility: [true, true, true, true, true]
+monthsVisibility: new Array(12).fill(true)
 };
 const taskMap = new Map();
 for (const dow in (data.dailyTasks || {})) {
@@ -282,8 +295,22 @@ if (subscription) { subscription.unsubscribe(); subscription = null; }
 subscription = supabaseClient.channel('app_data_changes')
 .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'app_data', filter: 'id=eq.main' }, payload => {
 appData = migrateAppData(payload.new.data);
+syncYearFromData();
 onDataLoaded();
 }).subscribe();
+}
+
+function syncYearFromData() {
+// Для всех (кроме админа в момент выбора) год берётся из базы — его задаёт админ
+if (!isAdmin && appData && appData.currentYear) {
+const y = parseInt(appData.currentYear);
+if (y >= 2025 && y <= 2035 && y !== YEAR) {
+YEAR = y;
+localStorage.setItem('app_year', String(YEAR));
+applyMonthVisibilityToFilters();
+if (document.getElementById('tab1').classList.contains('active')) buildTab1();
+}
+}
 }
 
 function onDataLoaded() {
@@ -298,14 +325,30 @@ else if (tabId === 'tab4') buildTab4();
 } else switchTab('tab2');
 }
 
-async function saveAppData() {
+let saveChain = Promise.resolve();
+
+function rpcSave(rpcName, params) {
+// Точечное сохранение с fallback на полную запись при ошибке RPC
+supabaseClient.rpc(rpcName, params).then(({ error }) => {
+if (error) { console.error('RPC ' + rpcName + ':', error, '— выполняю полную запись'); saveAppData(); }
+});
+}
+
+function saveAppData() {
 if (!appData) return;
+// Сериализация записи: каждая следующая запись ждёт завершения предыдущей (защита от гонок)
+saveChain = saveChain.then(async () => {
+for (let attempt = 1; attempt <= 2; attempt++) {
 try {
 const { error } = await supabaseClient
 .from('app_data')
 .upsert({ id: 'main', data: appData }, { onConflict: 'id' });
-if (error) console.error('Ошибка сохранения:', error);
+if (!error) return;
+console.error('Ошибка сохранения (попытка ' + attempt + '):', error);
 } catch (e) { console.error('Ошибка сохранения:', e); }
+}
+});
+return saveChain;
 }
 
 function addLog(taskId, depId, action, taskType, comment) {
@@ -322,18 +365,18 @@ userId: currentUserId || 'anonymous'
 };
 if (!appData.controlTasks.logs) appData.controlTasks.logs = [];
 appData.controlTasks.logs.push(logEntry);
-// ТОЧЕЧНОЕ СОХРАНЕНИЕ ЛОГА
-supabaseClient.rpc('append_log', { log_entry: logEntry }).then();
+// ТОЧЕЧНОЕ СОХРАНЕНИЕ ЛОГА (с fallback на полную запись)
+rpcSave('append_log', { log_entry: logEntry });
 }
 
 // ====================================================================
 // 3. ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ
 // ====================================================================
-const YEAR = 2026;
-const MONTHS = ['Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
-const MONTH_INDEXES = [7, 8, 9, 10, 11];
+let YEAR = 2027;
+const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+const MONTH_INDEXES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 
-let selectedMonths = [0,1,2,3,4];
+let selectedMonths = [0,1,2,3,4,5,6,7,8,9,10,11];
 let selectedDays = [1,2,3,4,5];
 let showTodayOnly = false;
 let isAdmin = false;
@@ -344,12 +387,14 @@ function addChange(desc) { if (isAdmin) { changeLog.push(desc); hasUnsavedChange
 
 function loadState() {
 try {
-const savedMonths = localStorage.getItem('filter_months');
+const savedMonths = localStorage.getItem('filter_months_2027');
 if (savedMonths) selectedMonths = JSON.parse(savedMonths);
 const savedDays = localStorage.getItem('filter_days');
 if (savedDays) selectedDays = JSON.parse(savedDays);
 const savedToday = localStorage.getItem('filter_today');
 if (savedToday === 'true') showTodayOnly = true;
+const savedYear = parseInt(localStorage.getItem('app_year'));
+if (savedYear >= 2025 && savedYear <= 2035) YEAR = savedYear;
 const savedAdmin = localStorage.getItem('isAdmin');
 if (savedAdmin === 'true') isAdmin = true;
 } catch(e) {}
@@ -381,9 +426,10 @@ if (!isAdmin) { hasUnsavedChanges = false; changeLog = []; }
 }
 
 function saveFilter() {
-localStorage.setItem('filter_months', JSON.stringify(selectedMonths));
+localStorage.setItem('filter_months_2027', JSON.stringify(selectedMonths));
 localStorage.setItem('filter_days', JSON.stringify(selectedDays));
 localStorage.setItem('filter_today', showTodayOnly ? 'true' : 'false');
+localStorage.setItem('app_year', String(YEAR));
 localStorage.setItem('isAdmin', isAdmin ? 'true' : 'false');
 }
 
@@ -406,7 +452,9 @@ let firstDate = new Date(YEAR, monthIndex, 1);
 let dayOfWeek = firstDate.getDay();
 firstDate.setDate(firstDate.getDate() - (dayOfWeek === 0 ? 6 : dayOfWeek - 1));
 let current = new Date(firstDate);
-while (current.getMonth() <= monthIndex && current.getFullYear() === YEAR) {
+// до 6 итераций: первая неделя может начинаться в предыдущем месяце — пропускаем её, а не обрываем цикл
+let started = false;
+for (let i = 0; i < 6; i++) {
 const week = [];
 let hasDayInMonth = false;
 for (let d = 0; d < 5; d++) {
@@ -415,9 +463,9 @@ dateObj.setDate(dateObj.getDate() + d);
 week.push({ dayOfWeek: d + 1, monthIndex: dateObj.getMonth(), date: dateObj.getDate() });
 if (dateObj.getMonth() === monthIndex) hasDayInMonth = true;
 }
-if (hasDayInMonth) weeks.push(week);
+if (hasDayInMonth) { weeks.push(week); started = true; }
+else if (started) break;
 current.setDate(current.getDate() + 7);
-if (current.getMonth() > monthIndex) break;
 }
 return weeks;
 }
@@ -430,7 +478,11 @@ return today > planned;
 }
 
 function formatDate(monthIndex, day) {
-return new Date(YEAR, monthIndex, day).toISOString().slice(0, 10);
+return localDateStr(new Date(YEAR, monthIndex, day));
+}
+
+function localDateStr(d) {
+return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
 function formatDateRu(isoDate) {
@@ -485,6 +537,13 @@ tableContainer.appendChild(buildTableForDept(currentDeptTab1));
 }
 }
 
+function monthsVisArr() {
+// Видимость месяцев для текущего выбранного года
+if (!appData.monthsVisibilityByYear) appData.monthsVisibilityByYear = {};
+if (!appData.monthsVisibilityByYear[YEAR]) appData.monthsVisibilityByYear[YEAR] = new Array(12).fill(true);
+return appData.monthsVisibilityByYear[YEAR];
+}
+
 function escapeHtml(s) {
 if (!s) return '';
 return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -496,7 +555,9 @@ for (let dow = 1; dow <= 5; dow++) tasksByDay[dow] = getTasksForDeptDay(departme
 
 if (showTodayOnly) return buildTodayTable(departmentId, tasksByDay);
 
-const displayMonths = MONTH_INDEXES.filter((_, idx) => selectedMonths.includes(idx) && appData.monthsVisibility[idx]);
+// У не-админов фильтр месяцев скрыт — показываем все месяцы, открытые админом
+const monthsForDisplay = isAdmin ? selectedMonths : MONTH_INDEXES;
+const displayMonths = MONTH_INDEXES.filter((_, idx) => monthsForDisplay.includes(idx) && monthsVisArr()[idx]);
 if (displayMonths.length === 0) {
 const div = document.createElement('div');
 div.className = 'no-data';
@@ -521,7 +582,7 @@ emptyHead.textContent = '';
 monthRow.appendChild(emptyHead);
 monthWeeks.forEach(mw => {
 const th = document.createElement('th');
-th.textContent = mw.monthName;
+th.textContent = mw.monthName + ' ' + YEAR;
 th.colSpan = mw.weeks.length;
 th.className = 'month-header';
 monthRow.appendChild(th);
@@ -535,6 +596,24 @@ const dayRow = document.createElement('tr');
 const dayNameCell = document.createElement('td');
 dayNameCell.textContent = dayNames[dow];
 dayNameCell.className = `day-header day-${dow}`;
+
+if (isAdmin) {
+const addBtn = document.createElement('button');
+addBtn.textContent = '➕';
+addBtn.title = 'Добавить задачу на ' + dayNames[dow].toLowerCase();
+addBtn.style.fontSize = '11px';
+addBtn.style.padding = '1px 7px';
+addBtn.style.marginLeft = '8px';
+addBtn.style.background = '#28a745';
+addBtn.style.color = '#fff';
+addBtn.style.border = 'none';
+addBtn.style.borderRadius = '4px';
+addBtn.style.cursor = 'pointer';
+addBtn.style.verticalAlign = 'middle';
+addBtn.addEventListener('click', () => openAddTasksModal(departmentId, dow));
+dayNameCell.appendChild(addBtn);
+}
+
 dayRow.appendChild(dayNameCell);
 
 monthWeeks.forEach(mw => {
@@ -559,6 +638,7 @@ tbody.appendChild(dayRow);
 const tasks = tasksByDay[dow];
 tasks.forEach((task, taskIdx) => {
 const taskRow = document.createElement('tr');
+taskRow.classList.add('task-row-v' + (taskIdx % 3));
 const taskNameCell = document.createElement('td');
 taskNameCell.className = `task-name day-${dow}`;
 const taskSpan = document.createElement('span');
@@ -611,24 +691,17 @@ const dayData = week.find(w => w.dayOfWeek === dow);
 if (dayData) {
 const dateStr = formatDate(dayData.monthIndex, dayData.date);
 const cbId = `${departmentId}_${dow}_${task.id}_${dateStr}`;
-const isPassed = isDayPassedByDate(dayData);
 const cbState = appData.checkboxStates[cbId];
 const isChecked = cbState ? cbState.state === true : false;
 
-if (isPassed && !isChecked && !isAdmin) {
-const span = document.createElement('span');
-span.textContent = '✕';
-span.className = 'cross-mark';
-td.appendChild(span);
-td.classList.add('missed');
-} else {
+// Галочка всегда доступна — задачу можно "закрыть" задним числом.
+// Цвет ячейки: зелёный = в срок, оранжевый = сделано позже, светло-оранжевый = просрочено и не сделано.
 const cb = document.createElement('input');
 cb.type = 'checkbox';
 cb.id = cbId;
 cb.checked = isChecked;
-if (isPassed && !isAdmin) cb.disabled = true;
 cb.addEventListener('change', function() {
-const now = new Date().toISOString().slice(0, 10);
+const now = localDateStr(new Date());
 if (!appData.checkboxStates) appData.checkboxStates = {};
 if (this.checked) {
 appData.checkboxStates[this.id] = { state: true, date: now };
@@ -637,13 +710,12 @@ addLog('daily_' + dow + '_' + task.id, departmentId, 'done', 'Ежедневны
 appData.checkboxStates[this.id] = { state: false, date: null };
 addLog('daily_' + dow + '_' + task.id, departmentId, 'uncheck', 'Ежедневный Самоконтроль', '');
 }
-// ТОЧЕЧНОЕ СОХРАНЕНИЕ ГАЛОЧКИ
-supabaseClient.rpc('update_checkbox', { cb_key: this.id, cb_val: appData.checkboxStates[this.id] }).then();
+// ТОЧЕЧНОЕ СОХРАНЕНИЕ ГАЛОЧКИ (с fallback на полную запись)
+rpcSave('update_checkbox', { cb_key: this.id, cb_val: appData.checkboxStates[this.id] });
 updateCellStyle(this);
 });
 td.appendChild(cb);
 setTimeout(() => updateCellStyle(cb), 0);
-}
 } else {
 td.className = 'empty-cell';
 td.textContent = '';
@@ -656,35 +728,6 @@ taskRow.appendChild(td);
 if (taskIdx === tasks.length - 1) taskRow.classList.add('day-end');
 tbody.appendChild(taskRow);
 });
-
-if (isAdmin) {
-const addRow = document.createElement('tr');
-const addCell = document.createElement('td');
-addCell.className = `task-name day-${dow}`;
-addCell.style.fontWeight = 'normal';
-const addBtn = document.createElement('button');
-addBtn.textContent = '➕ Добавить задачу';
-addBtn.style.fontSize = '12px';
-addBtn.style.padding = '2px 8px';
-addBtn.style.background = '#28a745';
-addBtn.style.color = '#fff';
-addBtn.style.border = 'none';
-addBtn.style.borderRadius = '4px';
-addBtn.style.cursor = 'pointer';
-addBtn.addEventListener('click', () => openAddTasksModal(departmentId, dow));
-addCell.appendChild(addBtn);
-addRow.appendChild(addCell);
-monthWeeks.forEach(mw => {
-mw.weeks.forEach((week, wi) => {
-const td = document.createElement('td');
-td.className = 'empty-cell';
-if (wi === 0) td.classList.add('week-start');
-if (wi === mw.weeks.length - 1) td.classList.add('month-end');
-addRow.appendChild(td);
-});
-});
-tbody.appendChild(addRow);
-}
 });
 
 table.appendChild(thead);
@@ -698,7 +741,7 @@ const today = new Date();
 const todayMonth = today.getMonth();
 const todayDate = today.getDate();
 const todayDay = today.getDay();
-if (todayDay === 0 || todayDay === 6 || !MONTH_INDEXES.includes(todayMonth) || !appData.monthsVisibility[MONTH_INDEXES.indexOf(todayMonth)]) {
+if (today.getFullYear() !== YEAR || todayDay === 0 || todayDay === 6 || !MONTH_INDEXES.includes(todayMonth) || !monthsVisArr()[MONTH_INDEXES.indexOf(todayMonth)]) {
 const div = document.createElement('div');
 div.className = 'no-data';
 div.textContent = 'Нет данных для сегодня';
@@ -763,23 +806,14 @@ const td = document.createElement('td');
 td.className = `checkbox-cell day-${todayDay}`;
 const dateStr = formatDate(todayMonth, todayDate);
 const cbId = `${departmentId}_${todayDay}_${task.id}_${dateStr}`;
-const isPassed = isDayPassedByDate({ monthIndex: todayMonth, date: todayDate });
 const cbState = appData.checkboxStates[cbId];
 const isChecked = cbState ? cbState.state === true : false;
-if (isPassed && !isChecked && !isAdmin) {
-const span = document.createElement('span');
-span.textContent = '✕';
-span.className = 'cross-mark';
-td.appendChild(span);
-td.classList.add('missed');
-} else {
 const cb = document.createElement('input');
 cb.type = 'checkbox';
 cb.id = cbId;
 cb.checked = isChecked;
-if (isPassed && !isAdmin) cb.disabled = true;
 cb.addEventListener('change', function() {
-const now = new Date().toISOString().slice(0, 10);
+const now = localDateStr(new Date());
 if (!appData.checkboxStates) appData.checkboxStates = {};
 if (this.checked) {
 appData.checkboxStates[this.id] = { state: true, date: now };
@@ -788,13 +822,12 @@ addLog('daily_' + todayDay + '_' + task.id, departmentId, 'done', 'Ежедне�
 appData.checkboxStates[this.id] = { state: false, date: null };
 addLog('daily_' + todayDay + '_' + task.id, departmentId, 'uncheck', 'Ежедневный Самоконтроль', '');
 }
-// ТОЧЕЧНОЕ СОХРАНЕНИЕ ГАЛОЧКИ
-supabaseClient.rpc('update_checkbox', { cb_key: this.id, cb_val: appData.checkboxStates[this.id] }).then();
+// ТОЧЕЧНОЕ СОХРАНЕНИЕ ГАЛОЧКИ (с fallback на полную запись)
+rpcSave('update_checkbox', { cb_key: this.id, cb_val: appData.checkboxStates[this.id] });
 updateCellStyle(this);
 });
 td.appendChild(cb);
 setTimeout(() => updateCellStyle(cb), 0);
-}
 taskRow.appendChild(td);
 if (taskIdx === tasks.length - 1) taskRow.classList.add('day-end');
 tbody.appendChild(taskRow);
@@ -817,6 +850,9 @@ td.classList.remove('done-on-time', 'done-late', 'missed');
 if (savedState === true) {
 if (savedDate === plannedDate) td.classList.add('done-on-time');
 else td.classList.add('done-late');
+} else {
+const todayStr = localDateStr(new Date());
+if (plannedDate < todayStr) td.classList.add('missed');
 }
 }
 
@@ -984,7 +1020,7 @@ data2.taskStatus[key2].comment = '';
 data2.taskStatus[key2].doneDate = null;
 data2.taskStatus[key2].pendingComment = false;
 // ТОЧЕЧНОЕ СОХРАНЕНИЕ СТАТУСА
-supabaseClient.rpc('update_task_status', { task_key: key2, status_data: data2.taskStatus[key2] }).then();
+rpcSave('update_task_status', { task_key: key2, status_data: data2.taskStatus[key2] });
 }
 addLog(task.id, dept.id, 'uncheck', 'Контроль задач', '');
 buildTab2();
@@ -1013,7 +1049,7 @@ data2.taskStatus[key2].comment = '';
 data2.taskStatus[key2].doneDate = null;
 }
 // ТОЧЕЧНОЕ СОХРАНЕНИЕ СТАТУСА
-supabaseClient.rpc('update_task_status', { task_key: key2, status_data: data2.taskStatus[key2] }).then();
+rpcSave('update_task_status', { task_key: key2, status_data: data2.taskStatus[key2] });
 addLog(task.id, dept.id, 'block', 'Контроль задач', '');
 addChange(`Блокировка для задачи "${task.title}" (${dept.label}) изменена.`);
 buildTab2();
@@ -1070,7 +1106,7 @@ const key = taskId + '_' + depId;
 if (appData.controlTasks.taskStatus[key]) {
 appData.controlTasks.taskStatus[key].comment = newComment;
 // ТОЧЕЧНОЕ СОХРАНЕНИЕ СТАТУСА
-supabaseClient.rpc('update_task_status', { task_key: key, status_data: appData.controlTasks.taskStatus[key] }).then();
+rpcSave('update_task_status', { task_key: key, status_data: appData.controlTasks.taskStatus[key] });
 addLog(taskId, depId, 'edit_comment', 'Контроль задач', newComment);
 closeModal();
 alert('Комментарий обновлён.');
@@ -1087,7 +1123,7 @@ appData.controlTasks.taskStatus[key].done = true;
 appData.controlTasks.taskStatus[key].comment = comment;
 appData.controlTasks.taskStatus[key].doneDate = new Date().toISOString();
 // ТОЧЕЧНОЕ СОХРАНЕНИЕ СТАТУСА
-supabaseClient.rpc('update_task_status', { task_key: key, status_data: appData.controlTasks.taskStatus[key] }).then();
+rpcSave('update_task_status', { task_key: key, status_data: appData.controlTasks.taskStatus[key] });
 addLog(taskId, depId, 'done', 'Контроль задач', comment);
 closeModal();
 alert('Задача отмечена как выполненная.');
@@ -1100,7 +1136,7 @@ if (appData.controlTasks.taskStatus[key]) {
 appData.controlTasks.taskStatus[key].done = false;
 appData.controlTasks.taskStatus[key].pendingComment = false;
 // ТОЧЕЧНОЕ СОХРАНЕНИЕ СТАТУСА
-supabaseClient.rpc('update_task_status', { task_key: key, status_data: appData.controlTasks.taskStatus[key] }).then();
+rpcSave('update_task_status', { task_key: key, status_data: appData.controlTasks.taskStatus[key] });
 }
 closeModal();
 buildTab2();
@@ -1149,7 +1185,7 @@ if (typeFilter !== 'all') filtered = filtered.filter(l => l.taskType === typeFil
 if (deptFilter !== 'all') filtered = filtered.filter(l => String(l.depId) === String(deptFilter));
 
 const now = new Date();
-const todayStr = now.toISOString().slice(0, 10);
+const todayStr = localDateStr(now);
 if (dateFilter === 'today') filtered = filtered.filter(l => l.timestamp && l.timestamp.slice(0, 10) === todayStr);
 else if (dateFilter === 'week') {
 const weekAgo = new Date(now); weekAgo.setDate(weekAgo.getDate() - 7);
@@ -1488,9 +1524,9 @@ buildTab2();
 function manageMonths() {
 const modal = document.getElementById('modal');
 const content = document.getElementById('modalContent');
-let html = '<h3>Видимость месяцев</h3><p style="font-size:13px;color:#666;">Скрытые месяцы не будут отображаться у пользователей.</p>';
+let html = '<h3>Видимость месяцев</h3><p style="font-size:13px;color:#666;">Настраивается для года: <b>' + YEAR + '</b>. Скрытые месяцы не будут отображаться у пользователей.</p>';
 MONTHS.forEach((name, idx) => {
-const v = appData.monthsVisibility[idx];
+const v = monthsVisArr()[idx];
 html += `<label style="display:block;padding:8px;font-size:16px;text-align:left;"><input type="checkbox" class="month-vis-cb" data-idx="${idx}" ${v ? 'checked' : ''}> ${name}</label>`;
 });
 html += '<button class="btn-ok" onclick="saveMonthsVisibility()">Сохранить</button>';
@@ -1502,7 +1538,7 @@ modal.classList.add('visible');
 function saveMonthsVisibility() {
 document.querySelectorAll('.month-vis-cb').forEach(cb => {
 const idx = parseInt(cb.dataset.idx);
-appData.monthsVisibility[idx] = cb.checked;
+monthsVisArr()[idx] = cb.checked;
 });
 saveAppData();
 closeModal();
@@ -1510,14 +1546,60 @@ applyMonthVisibilityToFilters();
 buildTab1();
 }
 
+function clearDailyMarks() {
+if (!isAdmin) return;
+const year = prompt('Удалить ВСЕ отметки Ежедневного Самоконтроля за какой год?', String(YEAR === 2027 ? 2026 : YEAR));
+if (!year || !/^\d{4}$/.test(year.trim())) return;
+const y = year.trim();
+if (!confirm(`Удалить ВСЕ отметки за ${y} год?\nДействие необратимо.`)) return;
+const keys = Object.keys(appData.checkboxStates || {}).filter(k => {
+const parts = k.split('_');
+const d = parts[parts.length - 1];
+return d.startsWith(y + '-');
+});
+keys.forEach(k => delete appData.checkboxStates[k]);
+saveAppData();
+alert('Удалено отметок: ' + keys.length);
+if (document.getElementById('tab1').classList.contains('active')) buildTab1();
+}
+
+function clearControlTasks() {
+if (!isAdmin) return;
+if (!confirm('Удалить ВСЕ задачи, статусы и логи раздела "Контроль задач"?\nДействие необратимо.')) return;
+appData.controlTasks = { tasks: [], taskStatus: {}, logs: [] };
+saveAppData();
+alert('Раздел "Контроль задач" очищен.');
+if (document.getElementById('tab2').classList.contains('active')) buildTab2();
+}
+
 function applyMonthVisibilityToFilters() {
 document.querySelectorAll('.month-filter').forEach(cb => {
 const idx = parseInt(cb.value);
 const label = cb.closest('label');
-const visible = appData.monthsVisibility[idx];
+const visible = monthsVisArr()[idx];
 label.style.display = visible ? '' : 'none';
 if (!visible) cb.checked = false;
 });
+}
+
+function initYearSelect() {
+const sel = document.getElementById('yearSelect');
+if (!sel) return;
+// Селект года и фильтр месяцев видны только админу
+const group = document.getElementById('yearFilterGroup');
+if (group) group.style.display = isAdmin ? 'flex' : 'none';
+const monthGroup = document.getElementById('monthFilterGroup');
+if (monthGroup) monthGroup.style.display = isAdmin ? 'flex' : 'none';
+const years = [2026, 2027];
+sel.innerHTML = years.map(y => `<option value="${y}" ${y === YEAR ? 'selected' : ''}>${y}</option>`).join('');
+sel.onchange = function() {
+YEAR = parseInt(this.value);
+if (appData) appData.currentYear = YEAR; // год для всех пользователей
+saveAppData();
+saveFilter();
+applyMonthVisibilityToFilters();
+if (document.getElementById('tab1').classList.contains('active')) buildTab1();
+};
 }
 
 // ====================================================================
@@ -1557,6 +1639,7 @@ adminBtn.textContent = 'Админ';
 document.getElementById('adminPanel').style.display = 'none';
 document.getElementById('statsTabBtn').style.display = 'none';
 document.getElementById('editorTabBtn').style.display = 'none';
+initYearSelect();
 const activeTab = document.querySelector('.tab-content.active');
 if (activeTab) {
 const tabId = activeTab.id;
@@ -1578,7 +1661,7 @@ const btn = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
 if (btn) btn.classList.add('active');
 document.getElementById('filterPanel').style.display = (tabId === 'tab1') ? 'flex' : 'none';
 
-if (tabId === 'tab1') buildTab1();
+if (tabId === 'tab1') { buildTab1(); if (!isAdmin) openDeptPrompt(); }
 else if (tabId === 'tab2') buildTab2();
 else if (tabId === 'tab3') buildTab3();
 else if (tabId === 'tab4') buildTab4();
@@ -1601,6 +1684,7 @@ loadAppData();
 
 function init() {
 loadState();
+initYearSelect();
 applyMonthVisibilityToFilters();
 
 document.querySelectorAll('.tab-btn[data-tab]').forEach(btn => {
@@ -1615,7 +1699,7 @@ document.getElementById('todayBtn').classList.remove('active');
 document.getElementById('todayBtn').textContent = 'Сегодня';
 }
 selectedMonths = [];
-document.querySelectorAll('.month-filter').forEach(x => { if (x.checked && appData.monthsVisibility[parseInt(x.value)]) selectedMonths.push(parseInt(x.value)); });
+document.querySelectorAll('.month-filter').forEach(x => { if (x.checked && monthsVisArr()[parseInt(x.value)]) selectedMonths.push(parseInt(x.value)); });
 selectedDays = [];
 document.querySelectorAll('.day-filter').forEach(x => { if (x.checked) selectedDays.push(parseInt(x.value)); });
 saveFilter();
@@ -1632,10 +1716,10 @@ if (document.getElementById('tab1').classList.contains('active')) buildTab1();
 });
 
 document.getElementById('resetFiltersBtn').addEventListener('click', function() {
-selectedMonths = [0,1,2,3,4];
+selectedMonths = [0,1,2,3,4,5,6,7,8,9,10,11];
 selectedDays = [1,2,3,4,5];
 showTodayOnly = false;
-document.querySelectorAll('.month-filter').forEach(cb => cb.checked = appData.monthsVisibility[parseInt(cb.value)]);
+document.querySelectorAll('.month-filter').forEach(cb => cb.checked = monthsVisArr()[parseInt(cb.value)]);
 document.querySelectorAll('.day-filter').forEach(cb => cb.checked = true);
 document.getElementById('todayBtn').classList.remove('active');
 document.getElementById('todayBtn').textContent = 'Сегодня';
@@ -1684,6 +1768,7 @@ adminBtn.textContent = 'Админ (вкл)';
 document.getElementById('adminPanel').style.display = 'flex';
 document.getElementById('statsTabBtn').style.display = 'inline-block';
 document.getElementById('editorTabBtn').style.display = 'inline-block';
+initYearSelect();
 hasUnsavedChanges = false;
 changeLog = [];
 const activeTab = document.querySelector('.tab-content.active');
@@ -1695,6 +1780,30 @@ else if (tabId === 'tab3') buildTab3();
 else if (tabId === 'tab4') buildTab4();
 }
 } else alert('Неверный логин или пароль');
+}
+
+function openDeptPrompt() {
+const modal = document.getElementById('modal');
+const content = document.getElementById('modalContent');
+let html = `
+<h3>Выберите свой отдел</h3>
+<p style="font-size:13px;color:#666;">Отметки делаются только в своём отделе. Выберите отдел — откроются ваши задачи.</p>
+<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-height:400px;overflow-y:auto;padding:6px;">
+`;
+appData.departments.forEach(dept => {
+const active = dept.id === currentDeptTab1;
+html += `<button class="dept-prompt-btn" data-dept="${escapeHtml(dept.id)}" style="padding:8px 14px;border:none;border-radius:4px;cursor:pointer;font-size:14px;font-weight:bold;background:${active ? '#28a745' : '#007bff'};color:#fff;">${escapeHtml(dept.label)}</button>`;
+});
+html += '</div>';
+content.innerHTML = html;
+modal.classList.add('visible');
+content.querySelectorAll('.dept-prompt-btn').forEach(btn => {
+btn.addEventListener('click', function() {
+currentDeptTab1 = this.dataset.dept;
+closeModal();
+buildTab1();
+});
+});
 }
 
 function closeModal() {
